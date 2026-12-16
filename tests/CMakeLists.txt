@@ -53,6 +53,11 @@ add_test(rtl_433_help ../src/rtl_433 -h)
 add_test(lora_fft_demod_option ../src/rtl_433 -Y lora-fft -h)
 add_test(lora_fm_demod_option ../src/rtl_433 -Y lora-fm -h)
 add_test(flex_decoder_help ../src/rtl_433 -X)
+# Flex spec keys that need a value are rejected without one.
+add_test(flex_decoder_missing_values bash -c
+    "for key in n name m modulation match preamble decode_uart symbol_zero symbol_one symbol_sync; do \
+        ../src/rtl_433 -X n=name,m=OOK_PWM,s=100,l=200,r=1000,$key 2>&1 | grep -q 'Bad flex spec' || exit 1; \
+    done")
 add_test(flex_decoder bash -c
     "touch empty_file.cu8 && \
     ../src/rtl_433 \
@@ -70,6 +75,24 @@ add_test(flex_decoder_w_getter_and_format_specifier bash -c
     ../src/rtl_433 \
         -X 'n=name,m=FSK_PCM,s=10,l=10,r=10240,get=@2:{32}:code:%x' \
         -r empty_file.cu8")
+
+# A value missing from a full map (16 entries) is reported as a number.
+add_test(flex_decoder_w_full_getter_map
+    ../src/rtl_433
+    -F json
+    -X "n=name,m=OOK_PWM,s=100,l=200,r=1000,get=@0:{8}:code:[0:v0 1:v1 2:v2 3:v3 4:v4 5:v5 6:v6 7:v7 8:v8 9:v9 10:v10 11:v11 12:v12 13:v13 14:v14 15:v15]"
+    -y {8}ff)
+set_tests_properties(flex_decoder_w_full_getter_map PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"code\" : 255"
+    FAIL_REGULAR_EXPRESSION "runtime error")
+# A map with more entries than slots is rejected.
+add_test(flex_decoder_w_oversized_getter_map
+    ../src/rtl_433
+    -F json
+    -X "n=name,m=OOK_PWM,s=100,l=200,r=1000,get=@0:{8}:code:[0:v0 1:v1 2:v2 3:v3 4:v4 5:v5 6:v6 7:v7 8:v8 9:v9 10:v10 11:v11 12:v12 13:v13 14:v14 15:v15 16:v16]"
+    -y {8}ff)
+set_tests_properties(flex_decoder_w_oversized_getter_map PROPERTIES
+    PASS_REGULAR_EXPRESSION "map has more than 16 entries")
 
 # OpenSSL-generated LoRaWAN 1.0.x uplink containing an ELSYS ERS CO2 payload.
 add_test(elsys_ers_lorawan
@@ -147,6 +170,14 @@ if(UNIX)
         endif()
     else()
         message(STATUS "Skipping http_server_integration test (need sh and curl)")
+    endif()
+    # Unknown tuner types in the rtl_tcp dongle-info header are reported as "Invalid".
+    if(BASH_PROGRAM AND PYTHON3_PROGRAM)
+        add_test(
+            NAME rtltcp_tuner_type
+            COMMAND ${BASH_PROGRAM}
+                ${CMAKE_CURRENT_SOURCE_DIR}/rtltcp-tuner-test.sh
+                $<TARGET_FILE:rtl_433>)
     endif()
     # Black-box test of the MQTT client against a scripted fake broker that
     # doesn't accept the connection.
