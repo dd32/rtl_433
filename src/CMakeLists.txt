@@ -166,6 +166,7 @@ add_library(r_433 STATIC
     devices/badger_orion_endpoint.c
     devices/badger_water.c
     devices/baldr_hcs528arf.c
+    devices/baldr_hcs706.c
     devices/baldr_rain.c
     devices/baldr_therm.c
     devices/baylan_um1.c
@@ -215,6 +216,7 @@ add_library(r_433 STATIC
     devices/ecodhome.c
     devices/ecoeye.c
     devices/ecowitt.c
+    devices/ecowitt_lds01.c
     devices/efergy_e2_classic.c
     devices/efergy_optical.c
     devices/efth800.c
