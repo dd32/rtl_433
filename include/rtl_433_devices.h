@@ -418,6 +418,8 @@
     DECL(thermomaven_wtp) \
     DECL(davis_vantage) \
     DECL(davis_vp1) \
+    DECL(auriol_4ld6654) \
+    DECL(nexus_ts808x) \
     /* Add new decoders here. */
 
 #define DECL(name) extern r_device const name;
