@@ -417,6 +417,7 @@ add_library(r_433 STATIC
     devices/springfield.c
     devices/srsmith_pool_srs_2c_tx.c
     devices/steelmate.c
+    devices/telco_remote.c
     devices/telldus_ft0385r.c
     devices/tfa_14_1504_v2.c
     devices/tfa_30_3196.c
@@ -443,6 +444,7 @@ add_library(r_433 STATIC
     devices/tpms_ave.c
     devices/tpms_bmw.c
     devices/tpms_bmw_g3.c
+    devices/tpms_careud.c
     devices/tpms_citroen.c
     devices/tpms_eezrv.c
     devices/tpms_elantra2012.c
@@ -473,6 +475,7 @@ add_library(r_433 STATIC
     devices/tpms_trw.c
     devices/tpms_tyreguard400.c
     devices/tpms_valvecap_solar.c
+    devices/tpms_zeepin.c
     devices/tr_502msv.c
     devices/ts_ft002.c
     devices/ttx201.c
