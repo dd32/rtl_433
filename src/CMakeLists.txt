@@ -297,6 +297,7 @@ add_library(r_433 STATIC
     devices/honeywell.c
     devices/honeywell_cm921.c
     devices/honeywell_wdb.c
+    devices/hormann.c
     devices/ht680.c
     devices/ibis_beacon.c
     devices/ido.c
@@ -329,6 +330,7 @@ add_library(r_433 STATIC
     devices/lightwave_rf.c
     devices/lorawan.c
     devices/m_bus.c
+    devices/marantec.c
     devices/malibu_surfband.c
     devices/markisol.c
     devices/marlec_solar.c
