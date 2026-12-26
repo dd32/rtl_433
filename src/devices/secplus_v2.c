@@ -22,7 +22,7 @@ The Security+ 2.0 protocol transmits two packets ~10ms apart; the first half is 
 This decoder depends on wall clock time and exact timing might influence the output.
 The cache expires after 800ms to avoid combining unrelated transmissions.
 
-Freq 310, 315 and 390 MHz.
+Freq 310, 315 and 390 MHz, and 433.92 MHz with almost ten times slower timing (e.g. Merlin+2.0 in Australia).
 
 Security+ 2.0  is described in [US patent application US20110317835A1](https://patents.google.com/patent/US20110317835A1/)
 
@@ -539,6 +539,19 @@ r_device const secplus_v2 = {
         .tolerance   = 50,
         .gap_limit   = 1500,
         .reset_limit = 9000,
+        .decode_fn   = &secplus_v2_callback,
+        .fields      = output_fields,
+};
+
+// The same messages as above but almost ten times slower
+r_device const secplus_v2_433 = {
+        .name        = "Security+ 2.0 (Merlin+2.0, 433MHz)",
+        .modulation  = OOK_PULSE_PCM,
+        .short_width = 2388,
+        .long_width  = 2388,
+        .tolerance   = 600,
+        .gap_limit   = 14000,
+        .reset_limit = 90000,
         .decode_fn   = &secplus_v2_callback,
         .fields      = output_fields,
 };
