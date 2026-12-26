@@ -71,8 +71,8 @@ Devices decoded:
 #define ACURITE_MSGTYPE_5N1_WINDSPEED_WINDDIR_RAINFALL  0x31
 #define ACURITE_MSGTYPE_5N1_WINDSPEED_TEMP_HUMIDITY     0x38
 
-#define ACURITE_MSGTYPE_OPTIMUS_WIND_RAIN               0x3a
-#define ACURITE_MSGTYPE_OPTIMUS_TEMP_HUM                0x3b
+#define ACURITE_MSGTYPE_OPTIMUS_TEMP_HUM                0x3a
+#define ACURITE_MSGTYPE_OPTIMUS_WIND_RAIN               0x3b
 #define ACURITE_OPTIMUS_BYTELEN                         10
 
 
@@ -1156,29 +1156,34 @@ static int acurite_515_decode(r_device *decoder, bitbuffer_t *bitbuffer, uint8_t
 AcuRite Optimus 6-in-1 (06188M) weather station decoder.
 
 10-byte messages, two message types alternate:
-- Type 0x3b (inverted): wind speed, temperature, humidity
-- Type 0x3a (inverted): wind speed, wind direction, rain
+- Type 0x3a: wind speed, temperature, humidity, lightning
+- Type 0x3b: wind speed, wind direction, rain, lightning
 
 Byte layout (after bitbuffer_invert):
 
-| Byte 0    | Byte 1    | Byte 2    | Byte 3       | Byte 4       | Byte 5    | Byte 6    | Byte 7    | Byte 8    | Byte 9    |
-| --------- | --------- | --------- | ---------    | ---------    | --------- | --------- | --------- | --------- | --------- |
-| CCSS IIII | IIII IIII | PBMM MMMM | pW6..W0     | pWL ?? TTTT | pYYYY 0000| pRRR RRRR | 0000 0000 | p1F 01111 | KKKK KKKK |
+| Type | Byte 0    | Byte 1    | Byte 2    | Byte 3    | Byte 4    | Byte 5    | Byte 6    | Byte 7    | Byte 8    | Byte 9    |
+| ---- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| 0x3a | CCSS IIII | IIII IIII | pBMM MMMM | pWWW WWWW | pWTT TTTT | pTTT TTHH | pHHH HH?? | pELL LLLL | pLLD DDDD | KKKK KKKK |
+| 0x3b | CCSS IIII | IIII IIII | pBMM MMMM | pWWW WWWW | pWAA AAAA | pAAA RRRR | pRRR RRRR | pELL LLLL | pLLD DDDD | KKKK KKKK |
 
 - C: Channel (2 bits)
 - S: Sequence number (2 bits)
 - I: Device ID (12 bits)
-- P: Even parity bit
+- p: Even parity bit
 - B: Battery, 1 = OK
 - M: Message type (6 bits)
-- W: Wind speed (8 bits): W[7]..W[0] = bb[3][6:0], bb[4][6]
-- T: Temperature upper nibble (4 bits): bb[4][3:0]
-- Y: Temperature lower 3 bits: bb[5][6:4], bb[5][3:0] always 0
-- R: Rain/Unknown: bb[6][6:0]
+- W: Wind speed in mph (8 bits)
+- T: Temperature in F, offset 40, scale 10 (11 bits)
+- H: Humidity (7 bits)
+- A: Wind direction in degrees (9 bits)
+- R: Rain counter in 0.0025 inch (11 bits)
+- E: Lightning error flag, not confirmed
+- L: Lightning strike counter (8 bits)
+- D: Lightning distance (5 bits), 31 if there is none
 - K: Checksum (add_bytes of bytes 0-8)
-- 0: reserved/always 0
 
-Note: Wind direction for type 0x3a uses 5-in-1 style table lookup on bb[4] & 0x0f.
+The layout was worked out by \@AkaBoing, \@ProfBoc75, \@gestep48, and \@splee777
+in issues #3444 and #3729.
 */
 static int acurite_optimus_decode(r_device *decoder, bitbuffer_t *bitbuffer, uint8_t const *bb)
 {
@@ -1211,8 +1216,7 @@ static int acurite_optimus_decode(r_device *decoder, bitbuffer_t *bitbuffer, uin
             NULL);
 
     if (message_type == ACURITE_MSGTYPE_OPTIMUS_TEMP_HUM) {
-        // Temperature - Atlas-style: 11 bits, bb[4][3:0] << 7 | bb[5][6:0]
-        int temp_raw = (bb[4] & 0x0F) << 7 | (bb[5] & 0x7F);
+        int temp_raw = (bb[4] & 0x3f) << 5 | (bb[5] & 0x7c) >> 2;
         float tempf = (temp_raw - 400) * 0.1f;
         if (tempf < -40.0f || tempf > 158.0f) {
             decoder_logf(decoder, 1, __func__, "Optimus 0x%04X Ch %s, invalid temperature: %0.1f F",
@@ -1221,7 +1225,7 @@ static int acurite_optimus_decode(r_device *decoder, bitbuffer_t *bitbuffer, uin
             return DECODE_FAIL_SANITY;
         }
 
-        uint8_t humidity = bb[6] & 0x7f;
+        int humidity = (bb[5] & 0x03) << 5 | (bb[6] & 0x7c) >> 2;
         if (humidity > 100) {
             decoder_logf(decoder, 1, __func__, "Optimus 0x%04X Ch %s, invalid humidity: %d %%rH",
                          sensor_id, channel_str, humidity);
@@ -1231,22 +1235,23 @@ static int acurite_optimus_decode(r_device *decoder, bitbuffer_t *bitbuffer, uin
 
         data = data_dbl(data, "temperature_F",  "Temperature",  "%.1f F",   (double)tempf);
         data = data_int(data, "humidity",       "",             "%u %%",    humidity);
-
-        /* clang-format off */
-        /* clang-format on */
     }
     else if (message_type == ACURITE_MSGTYPE_OPTIMUS_WIND_RAIN) {
-        // Wind direction - 5-in-1 style: 4-bit index into direction table
-        float wind_dir = acurite_5n1_winddirections[bb[4] & 0x0f] * 22.5f;
-
-        // Rain counter - Atlas-style: 9 bits, (bb[5] & 0x03) << 7 | (bb[6] & 0x7F)
-        int raincounter = ((bb[5] & 0x03) << 7) | (bb[6] & 0x7F);
-        float rain_in = raincounter * 0.01f;
+        int wind_dir    = (bb[4] & 0x3f) << 3 | (bb[5] & 0x70) >> 4;
+        int raincounter = (bb[5] & 0x0f) << 7 | (bb[6] & 0x7f);
+        float rain_in   = raincounter * 0.0025f;
 
         /* clang-format off */
         data = data_dbl(data, "wind_dir_deg",   "",                         "%.1f",     (double)wind_dir);
-        data = data_dbl(data, "rain_in",        "Rainfall Accumulation",    "%.2f in",  (double)rain_in);
+        data = data_dbl(data, "rain_in",        "Rainfall Accumulation",    "%.4f in",  (double)rain_in);
         /* clang-format on */
+    }
+
+    int strike_count    = (bb[7] & 0x3f) << 2 | (bb[8] & 0x60) >> 5;
+    int strike_distance = bb[8] & 0x1f;
+    data = data_int(data, "strike_count",   "Strike Count",     NULL,   strike_count);
+    if (strike_distance != 31) {
+        data = data_int(data, "storm_dist", "Storm Distance",   NULL,   strike_distance);
     }
 
     char raw_str[31];

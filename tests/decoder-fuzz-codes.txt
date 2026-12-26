@@ -678,3 +678,6 @@
 # Acurite Atlas and Optimus with an invalid temperature
 {64}3c633afff0004715
 {80}356b847d5000ebff6043
+# Acurite Optimus
+{80}f961c5ffddbe9a665f20
+{80}f96144ffdbcf5ad2ff7a
