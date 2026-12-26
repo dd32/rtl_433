@@ -38,6 +38,8 @@ After removal of IBM data whitening, the packet layout is:
 - p1, p2: two prefix bytes
 - enc: eight-byte encoded block. Decoded byte 2 holds the command.
   On motor replies, decoded byte 6 holds the state.
+  Silent Gliss Control N remotes (433.92 MHz, typ2 0x28, p1 0x20) encrypt
+  this block, so no command or state is reported for them.
 - crc: CRC-16, poly 0x8005, init 0xffff, over every preceding byte including len
 
 The `enc` block is NOT a checksum or a keyed rolling-code authenticator -- it's a
@@ -169,6 +171,7 @@ static int elero_decode(r_device *decoder, bitbuffer_t *bitbuffer)
     int status    = type == 0xc9 || type == 0xca;
     int addressed = status || type == 0x69 || type == 0x6a;
     if (!addressed && type != 0x44 && type != 0x45 && type != 0x70) {
+        decoder_logf(decoder, 1, __func__, "Unknown type %02x", type);
         return DECODE_FAIL_SANITY;
     }
 
@@ -191,6 +194,9 @@ static int elero_decode(r_device *decoder, bitbuffer_t *bitbuffer)
         }
     }
 
+    // Silent Gliss Control N (433.92 MHz) sends p1 0x20 and an encrypted payload
+    int encrypted = addressed && frame[17 + dest_bytes] == 0x20;
+
     uint8_t enc[8];
     memcpy(enc, &frame[17 + dest_bytes + 2], sizeof(enc));
     elero_decode_payload(enc);
@@ -207,11 +213,11 @@ static int elero_decode(r_device *decoder, bitbuffer_t *bitbuffer)
             "model",           "",                DATA_STRING, "Elero",
             "id",              "ID",              DATA_STRING, id_str,
             "channel",         "Channel",         DATA_COND, !status, DATA_STRING, channel_str,
-            "request_counter", "Request counter", DATA_COND, type == 0xca, DATA_INT, frame[6],
-            "command",         "Command",         DATA_COND, !status, DATA_STRING, command ? command : "?",
-            "command_code",    "Command code",    DATA_COND, !status && (addressed || !command), DATA_INT, enc[2],
-            "state",           "State",           DATA_COND, status, DATA_STRING, elero_state(enc[6]),
-            "state_code",      "State code",      DATA_COND, status, DATA_INT, enc[6],
+            "request_counter", "Request counter", DATA_COND, type == 0xca && !encrypted, DATA_INT, frame[6],
+            "command",         "Command",         DATA_COND, !status && !encrypted, DATA_STRING, command ? command : "?",
+            "command_code",    "Command code",    DATA_COND, !status && !encrypted && (addressed || !command), DATA_INT, enc[2],
+            "state",           "State",           DATA_COND, status && !encrypted, DATA_STRING, elero_state(enc[6]),
+            "state_code",      "State code",      DATA_COND, status && !encrypted, DATA_INT, enc[6],
             "counter",         "Counter",         DATA_INT,    counter,
             "mic",             "Integrity",       DATA_STRING, "CRC",
             NULL);
