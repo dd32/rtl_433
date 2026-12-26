@@ -2,6 +2,7 @@
     Run all decoders with valid, changed, and random messages.
 
     Finds crashes, and with a Debug build also memory errors and undefined behavior.
+    With "report" as the last argument it shows how well the decoders reject messages with errors.
 
     Copyright (C) 2026 Benjamin Larsson
 
@@ -24,6 +25,7 @@
 
 static uint32_t rng_state;
 static unsigned messages;
+static uint32_t message_hash; ///< of all messages since it was cleared
 
 static uint32_t rnd(uint32_t limit)
 {
@@ -41,6 +43,9 @@ static void output_handler(r_device *decoder, data_t *data)
     data_print_jsons(data, json, sizeof(json));
     data_free(data);
     messages += 1;
+    for (char const *s = json; *s; ++s) {
+        message_hash = message_hash * 31 + (uint8_t)*s;
+    }
 }
 
 static void log_handler(r_device *decoder, int level, data_t *data)
@@ -128,14 +133,61 @@ static void run_decoders(list_t *r_devs, bitbuffer_t const *bits, int verbose)
     }
 }
 
+/// Show how many messages with wrong data each decoder accepts if some bits of a valid code are changed.
+static void report_errors(list_t *r_devs, bitbuffer_t const *code, unsigned count)
+{
+    static bitbuffer_t work;
+
+    unsigned len = 1; // the longest row has the message, there can be short rows from a preamble
+    for (unsigned row = 0; row < code->num_rows; ++row) {
+        len = code->bits_per_row[row] > len ? code->bits_per_row[row] : len;
+    }
+
+    for (void **iter = r_devs->elems; iter && *iter; ++iter) {
+        r_device *r_dev = *iter;
+        r_dev->verbose  = 0;
+        messages        = 0;
+        message_hash    = 0;
+        memcpy(&work, code, sizeof(work));
+        r_dev->decode_fn(r_dev, &work);
+        if (!messages) {
+            continue;
+        }
+        uint32_t const valid_hash = message_hash;
+        unsigned const valid      = messages;
+
+        unsigned wrong[4] = {0}; // for 1 to 4 changed bits
+        for (unsigned n = 0; n < count * 4; ++n) {
+            memcpy(&work, code, sizeof(work));
+            for (unsigned i = 0; i <= n % 4; ++i) {
+                // the same change in all rows, as repeats of a different message
+                unsigned const pos = rnd(len);
+                for (unsigned row = 0; row < code->num_rows; ++row) {
+                    if (code->bits_per_row[row] == len) {
+                        work.bb[row][pos / 8] ^= 0x80 >> (pos % 8);
+                    }
+                }
+            }
+            messages     = 0;
+            message_hash = 0;
+            r_dev->decode_fn(r_dev, &work);
+            // fewer messages are most likely only some of the valid ones, do not count them
+            wrong[n % 4] += messages >= valid && message_hash != valid_hash;
+        }
+        printf("%5.1f %5.1f %5.1f %5.1f  %s\n", wrong[0] * 100.0 / count, wrong[1] * 100.0 / count,
+                wrong[2] * 100.0 / count, wrong[3] * 100.0 / count, r_dev->name);
+    }
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 3) {
-        fprintf(stderr, "Usage: %s <file with codes> <changed messages for each code> [<seed>]\n", argv[0]);
+        fprintf(stderr, "Usage: %s <file with codes> <changed messages for each code> [<seed>|report]\n", argv[0]);
         return 1;
     }
     unsigned const count = atoi(argv[2]);
-    rng_state            = argc > 3 ? strtoul(argv[3], NULL, 10) * 2 + 1 : 1;
+    int const is_report  = argc > 3 && !strcmp(argv[3], "report");
+    rng_state            = argc > 3 && !is_report ? strtoul(argv[3], NULL, 10) * 2 + 1 : 1;
 
     FILE *file = fopen(argv[1], "r");
     if (!file) {
@@ -157,6 +209,9 @@ int main(int argc, char *argv[])
     static bitbuffer_t bits;
     unsigned codes = 0;
     unsigned valid = 0;
+    if (is_report) {
+        printf("Wrong messages in percent with 1, 2, 3, and 4 changed bits\n");
+    }
     while (fgets(line, sizeof(line), file)) {
         if (*line != '{') {
             continue;
@@ -165,6 +220,11 @@ int main(int argc, char *argv[])
         bitbuffer_clear(&code);
         bitbuffer_parse(&code, line);
         codes += 1;
+        if (is_report) {
+            report_errors(r_devs, &code, count);
+            valid += 1;
+            continue;
+        }
 
         unsigned const before = messages;
         run_decoders(r_devs, &code, 0);
