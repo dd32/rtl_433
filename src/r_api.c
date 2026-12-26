@@ -1300,10 +1300,10 @@ void add_sr_dumper(r_cfg_t *cfg, char const *spec, int overwrite)
 {
     // create channels
     add_dumper(cfg, "U8:LOGIC:logic-1-1", overwrite);
-    add_dumper(cfg, "F32:I:analog-1-4-1", overwrite);
-    add_dumper(cfg, "F32:Q:analog-1-5-1", overwrite);
-    add_dumper(cfg, "F32:AM:analog-1-6-1", overwrite);
-    add_dumper(cfg, "F32:FM:analog-1-7-1", overwrite);
+    add_dumper(cfg, "F32:I:analog-1-8-1", overwrite);
+    add_dumper(cfg, "F32:Q:analog-1-9-1", overwrite);
+    add_dumper(cfg, "F32:AM:analog-1-10-1", overwrite);
+    add_dumper(cfg, "F32:FM:analog-1-11-1", overwrite);
     cfg->sr_filename = spec;
     cfg->sr_execopen = overwrite;
 }
@@ -1406,13 +1406,17 @@ void close_dumpers(struct r_cfg *cfg)
             "FRAME", // probe1
             "ASK", // probe2
             "FSK", // probe3
-            "I", // analog4
-            "Q", // analog5
-            "AM", // analog6
-            "FM", // analog7
+            "FSK-classic", // probe4
+            "FSK-minmax", // probe5
+            "FSK-hysteresis", // probe6
+            "FSK-median", // probe7
+            "I", // analog8
+            "Q", // analog9
+            "AM", // analog10
+            "FM", // analog11
     };
     if (cfg->sr_filename) {
-        write_sigrok(cfg->sr_filename, cfg->samp_rate, 3, 4, labels);
+        write_sigrok(cfg->sr_filename, cfg->samp_rate, 7, 4, labels);
     }
     if (cfg->sr_execopen) {
         open_pulseview(cfg->sr_filename);

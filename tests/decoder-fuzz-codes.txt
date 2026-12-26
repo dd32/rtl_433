@@ -669,8 +669,15 @@
 {16}ffff{69}16926a57e800631240
 # LaCrosse TX63U-IT wind sensor (-f 924M)
 {260}40000000000000000000000000fc780600000000383114fc0000007ffffffffff0
+# TFA WeatherHub / Mobile Alerts sensors (-f 868.25M)
+{461}68000000000000000000000000000000000000000000000000000000000001a572d23cda53398e1ee1b36aef1ec061c09dd0f73b4c3efffffff8
+# Security+ 2.0 PIN pad, from the encoder in https://github.com/argilo/secplus
+{172}aaaaaaaa5599996a5955a55aaa96595aa59a5a56996{172}aaaaaaaa55a9a9a65aaa99669a59666a65a99a696aa
 
 # Messages that caused errors before.
 # Acurite Atlas and Optimus with an invalid temperature
 {64}3c633afff0004715
 {80}356b847d5000ebff6043
+# Acurite Optimus
+{80}f961c5ffddbe9a665f20
+{80}f96144ffdbcf5ad2ff7a

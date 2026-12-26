@@ -97,6 +97,8 @@ lead to better understanding, and bits of code may be useful..
   - rtl_433_http_stream.php: Short example of an TCP client written in PHP for rtl_433
   - rtl_433_http_stream.py: Custom data handling example for rtl_433's HTTP (line) streaming API of JSON events
   - rtl_433_http_ws.py: Custom data handling example for rtl_433's HTTP WebSocket API of JSON events
+  - rtl_433_scan.py: Find the best frequency and gain for your sensors with rtl_433's HTTP cmd API
+  - rtl_433_sensors.py: Keep a list of the received sensors, report new and missing ones, and select the decoders for them
 
 ## Uncategorized
 

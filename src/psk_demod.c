@@ -46,7 +46,8 @@ struct psk_demod {
     float bit_width;    ///< shortest bit period in us
     uint32_t samp_rate; ///< sample rate of the current setup
     unsigned decim;     ///< input samples for each processed sample
-    unsigned width;     ///< filter length in processed samples, half of the shortest bit
+    unsigned width;     ///< filter length in processed samples, 3/4 of the shortest bit
+    unsigned lag;       ///< distance to compare the carrier phase, a bit longer than the shortest bit
     unsigned avg_shift; ///< length of the running averages, about 10 bits, as power of 2
     unsigned hold;      ///< blocks left to process after a signal
 
@@ -75,7 +76,9 @@ struct psk_demod {
     uint32_t turned;      ///< sum of the remaining phase steps
     uint32_t carrier;     ///< carrier phase
     int32_t level;        ///< average magnitude
+    int32_t high;         ///< output level, stays the same for a signal
     int phase;            ///< current phase, 1 or 0
+    unsigned opposite;    ///< number of samples with the other phase
 
     int16_t sine[PSK_SINE_SIZE]; ///< a full turn, scaled by 32767
 };
@@ -206,16 +209,19 @@ static void psk_demod_setup(psk_demod_t *psk, uint32_t samp_rate)
     float const samples   = psk->bit_width * samp_rate * 1e-6f;
     unsigned const decim  = fminf(samples / 8, samp_rate / 125000);
     psk->decim            = MAX(decim, 1);
-    unsigned const width  = fminf(samples / psk->decim / 2, PSK_MAX_WIDTH);
+    float const bit       = samples / psk->decim;
+    unsigned const width  = fminf(bit * 0.75f, PSK_MAX_WIDTH);
+    unsigned const lag    = fminf(bit * 1.125f + 0.5f, 2 * PSK_MAX_WIDTH);
     psk->width            = MAX(width, 2);
-    psk->avg_shift        = (unsigned)lrintf(log2f(20 * psk->width));
+    psk->lag              = MAX(lag, 4);
+    psk->avg_shift        = MAX(lrintf(log2f(10 * bit)), 4);
 }
 
 /// Demodulate a block of decimated samples.
 static void demod_block(psk_demod_t *psk, iq_t const *in, int16_t *out, unsigned len)
 {
     unsigned const width     = psk->width;
-    unsigned const lag       = 2 * width; // the shortest bit
+    unsigned const lag       = psk->lag;
     unsigned const avg_shift = psk->avg_shift;
     // full scale is 32768 for the input and 16384 for the output
     int32_t const scale = 32768 / width;
@@ -230,7 +236,7 @@ static void demod_block(psk_demod_t *psk, iq_t const *in, int16_t *out, unsigned
         if (n % 16 == 0) {
             // The coarse estimate depends on the data. Use it to find a signal, then follow the fine one.
             int32_t const diff = to_angle(psk->step) - psk->freq;
-            if (abs(diff / 2) > (int32_t)(HALF_TURN / 5 / lag)) { // more than 1/5 turn for a bit
+            if (abs(diff / 2) > (int32_t)(HALF_TURN / 3 / lag)) { // more than 1/3 turn, less is noise
                 psk->freq += diff;
                 psk->square      = (iq_avg_t){0};
                 psk->square_step = (iq_avg_t){0};
@@ -279,15 +285,20 @@ static void demod_block(psk_demod_t *psk, iq_t const *in, int16_t *out, unsigned
             psk->level          = isqrt64((uint64_t)power << 5); // the shifts are 14 for the square, -15 for the sine and 6 here
         }
 
-        // the phases are opposite, decide at zero with a hysteresis
-        int32_t const y = rotate_back(psk, avg, psk->carrier).i;
-        if (y > psk->level / 3) {
-            psk->phase = 1;
+        // the level is lower for data than for the preamble, but the pulse detector needs a steady one
+        if (psk->level > psk->high || psk->level < psk->high / 4) {
+            psk->high = psk->level;
         }
-        else if (y < -psk->level / 3) {
-            psk->phase = 0;
+
+        // the phases are opposite, change on a strong signal or if a weak one lasts
+        int32_t const y      = rotate_back(psk, avg, psk->carrier).i;
+        int32_t const toward = psk->phase ? -y : y;
+        psk->opposite        = toward > psk->level / 6 ? psk->opposite + 1 : 0;
+        if (toward > psk->level / 2 || psk->opposite > width / 2) {
+            psk->phase    = !psk->phase;
+            psk->opposite = 0;
         }
-        out[n] = psk->phase ? MAX(psk->level, psk->noise) : psk->noise;
+        out[n] = psk->phase ? MAX(psk->high, psk->noise) : psk->noise;
     }
 }
 

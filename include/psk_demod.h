@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 /// The PSK output has little noise, use a lower minimum detection level (dB).
-#define PSK_LEVEL_OFFSET -12.0f
+#define PSK_LEVEL_OFFSET -15.0f
 
 typedef struct psk_demod psk_demod_t;
 

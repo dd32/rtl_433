@@ -2,6 +2,7 @@
     Security+ 2.0 rolling code.
 
     Copyright (C) 2020 Peter Shipley <peter.shipley@gmail.com>
+    Copyright (C) 2022 Clayton Smith <argilo@gmail.com>
     Based on code by Clayton Smith https://github.com/argilo/secplus
 
     This program is free software; you can redistribute it and/or modify
@@ -37,13 +38,13 @@ Data comes in two bursts/packets.
 
 Layout:
 
-    bits = `AA BB OOOO IIII X*30`
+    bits = `AA BB OOOO IIII X*30` or `AA BB OOOO IIII X*54`
 
-- AA = payload type  (2 bits 00 or 01)
-- BB = FrameID (2 bits always 00)
+- AA = Frame ID, first or second half (2 bits 00 or 01)
+- BB = Frame type (2 bits, 00 for remotes or 01 for PIN pads)
 - OOOO = Order indicator (4 bits)
 - IIII = inversion indicator (4 bits).
-- XXXX....  = data (30 bits)
+- XXXX....  = data (30 bits, or 54 bits for PIN pads)
 
 ---
 
@@ -58,6 +59,11 @@ becomes:
     `p2 = CCCCCCCCCC`
 
 these three parts are then inverted and reordered based on the 4bit Order and Inversion indicators
+
+PIN pads have 8 more bits in each part: p0 and p1 have 16 bits of the supplemental data,
+p2 repeats the Order and Inversion indicators.
+Both halves together have 32 bits of supplemental data: PIN (16 bits little endian),
+parity (4 bits, XOR of the button and all other data), and 12 bits unknown.
 
 fixed generated from concatenate  p0 + p1
 
@@ -78,7 +84,7 @@ Once the above has been run twice the two are merged
 
 */
 
-static int secplus_v2_decode_v2_half(r_device *decoder, bitbuffer_t *bits, uint8_t roll_array[], bitbuffer_t *fixed_p)
+static int secplus_v2_decode_v2_half(r_device *decoder, bitbuffer_t *bits, uint8_t roll_array[], bitbuffer_t *fixed_p, int32_t *data)
 {
     uint8_t invert = 0;
     uint8_t order  = 0;
@@ -100,56 +106,51 @@ static int secplus_v2_decode_v2_half(r_device *decoder, bitbuffer_t *bits, uint8
     invert = buffy[0] & 0x0f;
     // bitrow_debug(&invert, 8);
 
-    bitbuffer_extract_bytes(bits, 0, start_pos, buffy, 30);
-    // start_pos += 30;
+    // PIN pads have 18 instead of 10 bits in each part
+    int const is_pin   = bits->bb[0][0] >> 4 & 1;
+    int const part_len = is_pin ? 18 : 10;
+    if (bits->bits_per_row[0] < start_pos + part_len * 3) {
+        return 1; // DECODE_ABORT_LENGTH
+    }
 
-    // copy 30 bits of data into 32bit int then shift >> 2
-    // memcpy(&dat, buffy, 4);
-    x = ((uint32_t)buffy[0] << 24) | (buffy[1] << 16) | (buffy[2] << 8) | (buffy[3]);
+    uint32_t const mask = (1u << part_len) - 1;
 
-    x >>= 2;
-
-    // using short to store 10bit values
-    uint16_t p0 = 0, p1 = 0, p2 = 0;
-
-    // sort 30 bits of interleaved data into three 10 bit buffers
-    for (int i = 0; i < 10; i++) {
-        p2 ^= (x & 0x00000001) << i; // 9-
-        x >>= 1;
-        p1 ^= (x & 0x00000001) << i;
-        x >>= 1;
-        p0 ^= (x & 0x00000001) << i;
-        x >>= 1;
+    // sort the interleaved data into three buffers
+    uint32_t p0 = 0, p1 = 0, p2 = 0;
+    for (int i = 0; i < part_len; i++) {
+        p0 = p0 << 1 | bitrow_get_bit(bits->bb[0], start_pos++);
+        p1 = p1 << 1 | bitrow_get_bit(bits->bb[0], start_pos++);
+        p2 = p2 << 1 | bitrow_get_bit(bits->bb[0], start_pos++);
     }
 
     // selectively invert buffers
     switch (invert) {
     case 0x00: // 0b0000 (True, True, False),
-        p0 = ~p0 & 0x03FF;
-        p1 = ~p1 & 0x03FF;
+        p0 = ~p0 & mask;
+        p1 = ~p1 & mask;
         break;
     case 0x01: // 0b0001 (False, True, False),
-        p1 = ~p1 & 0x03FF;
+        p1 = ~p1 & mask;
         break;
     case 0x02: // 0b0010 (False, False, True),
-        p2 = ~p2 & 0x03FF;
+        p2 = ~p2 & mask;
         break;
     case 0x04: // 0b0100 (True, True, True),
-        p0 = ~p0 & 0x03FF;
-        p1 = ~p1 & 0x03FF;
-        p2 = ~p2 & 0x03FF;
+        p0 = ~p0 & mask;
+        p1 = ~p1 & mask;
+        p2 = ~p2 & mask;
         break;
     case 0x05: // 0b0101 (True, False, True),
     case 0x0a: // 0b1010 (True, False, True),
-        p0 = ~p0 & 0x03FF;
-        p2 = ~p2 & 0x03FF;
+        p0 = ~p0 & mask;
+        p2 = ~p2 & mask;
         break;
     case 0x06: // 0b0110 (False, True, True),
-        p1 = ~p1 & 0x03FF;
-        p2 = ~p2 & 0x03FF;
+        p1 = ~p1 & mask;
+        p2 = ~p2 & mask;
         break;
     case 0x08: // 0b1000 (True, False, False),
-        p0 = ~p0 & 0x03FF;
+        p0 = ~p0 & mask;
         break;
     case 0x09: // 0b1001 (False, False, False),
         break;
@@ -158,7 +159,7 @@ static int secplus_v2_decode_v2_half(r_device *decoder, bitbuffer_t *bits, uint8
         return 1;
     }
 
-    uint16_t a = p0, b = p1, c = p2;
+    uint32_t a = p0, b = p1, c = p2;
 
     // selectively reorder buffers
     switch (order) {
@@ -215,6 +216,18 @@ static int secplus_v2_decode_v2_half(r_device *decoder, bitbuffer_t *bits, uint8
 
     // decoder_log_bitrow(decoder, 3, __func__, buffy, 8, "")
 
+    *data = -1;
+    if (is_pin) {
+        if ((p2 & 0xff) != x) {
+            decoder_log(decoder, 1, __func__, "Indicator FAIL");
+            return 1; // DECODE_FAIL_SANITY;
+        }
+        *data = (p0 & 0xff) << 8 | (p1 & 0xff);
+        p0 >>= 8;
+        p1 >>= 8;
+        p2 >>= 8;
+    }
+
     // assemble binary bits into trinary
     x = p2;
     for (int i = 8; i >= 0; i -= 2) {
@@ -261,6 +274,8 @@ static bitbuffer_t cached_fixed_1   = {0};
 static uint8_t cached_rolling_1[16] = {0};
 static bitbuffer_t cached_fixed_2   = {0};
 static uint8_t cached_rolling_2[16] = {0};
+static int32_t cached_data_1        = -1;
+static int32_t cached_data_2        = -1;
 static struct timeval cached_v2_tv  = {0};
 static int cached_v2_have_1 = 0;
 static int cached_v2_have_2 = 0;
@@ -278,6 +293,10 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
     //bitbuffer_t bits_2    = {0};
     bitbuffer_t fixed_2   = {0};
     uint8_t rolling_2[16] = {0};
+
+    // 16 bits of data for PIN pads, otherwise -1
+    int32_t data_1 = -1;
+    int32_t data_2 = -1;
 
     for (uint16_t row = 0; row < bitbuffer->num_rows; ++row) {
         if (bitbuffer->bits_per_row[row] < 110) {
@@ -298,20 +317,20 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
 
         decoder_log_bitrow(decoder, 1, __func__, bits.bb[0], bits.bits_per_row[0], "manchester decoded");
 
-        // valid = 0X00XXXX
-        // 1st 3rd and 4th bits should always be 0
-        if (bits.bb[0][0] & 0xB0) {
+        // valid = 0X0XXXXX
+        // 1st and 3rd bits should always be 0, the 4th bit is 1 for PIN pads
+        if (bits.bb[0][0] & 0xA0) {
             continue; // DECODE_FAIL_SANITY;
         }
 
         // 2nd bit indicates which half of the data
-        if (bits.bb[0][0] & 0xC0) {
+        if (bits.bb[0][0] & 0x40) {
             decoder_log(decoder, 1, __func__, "Set 2");
-            secplus_v2_decode_v2_half(decoder, &bits, rolling_2, &fixed_2);
+            secplus_v2_decode_v2_half(decoder, &bits, rolling_2, &fixed_2, &data_2);
         }
         else {
             decoder_log(decoder, 1, __func__, "Set 1");
-            secplus_v2_decode_v2_half(decoder, &bits, rolling_1, &fixed_1);
+            secplus_v2_decode_v2_half(decoder, &bits, rolling_1, &fixed_1, &data_1);
         }
 
         // break if we've received both halves
@@ -336,6 +355,7 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
         if (fixed_1.bits_per_row[0] > 1) {
             memcpy(&cached_fixed_1, &fixed_1, sizeof(bitbuffer_t));
             memcpy(cached_rolling_1, rolling_1, sizeof(cached_rolling_1));
+            cached_data_1    = data_1;
             cached_v2_have_1 = 1;
             cached_v2_tv = cur_tv;
             decoder_log(decoder, 1, __func__, "Cached Set 1, waiting for Set 2");
@@ -343,6 +363,7 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
         if (fixed_2.bits_per_row[0] > 1) {
             memcpy(&cached_fixed_2, &fixed_2, sizeof(bitbuffer_t));
             memcpy(cached_rolling_2, rolling_2, sizeof(cached_rolling_2));
+            cached_data_2    = data_2;
             cached_v2_have_2 = 1;
             cached_v2_tv = cur_tv;
             decoder_log(decoder, 1, __func__, "Cached Set 2, waiting for Set 1");
@@ -356,8 +377,10 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
                 // Use cached halves
                 memcpy(&fixed_1, &cached_fixed_1, sizeof(bitbuffer_t));
                 memcpy(rolling_1, cached_rolling_1, sizeof(rolling_1));
+                data_1 = cached_data_1;
                 memcpy(&fixed_2, &cached_fixed_2, sizeof(bitbuffer_t));
                 memcpy(rolling_2, cached_rolling_2, sizeof(rolling_2));
+                data_2 = cached_data_2;
                 cached_v2_have_1 = 0;
                 cached_v2_have_2 = 0;
                 cached_v2_tv.tv_sec = 0;
@@ -379,6 +402,11 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
 
     // At this point we have both halves
     if (fixed_1.bits_per_row[0] == 0 || fixed_2.bits_per_row[0] == 0) {
+        return DECODE_FAIL_SANITY;
+    }
+
+    // Both halves need to be of the same type
+    if ((data_1 < 0) != (data_2 < 0)) {
         return DECODE_FAIL_SANITY;
     }
 
@@ -433,6 +461,31 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
     fixed_total ^= ((uint64_t)bb[1]) << 4;
     fixed_total ^= (bb[2] >> 4) & 0x0f;
 
+    // PIN pads have a parity over the button and the data, each 4 bits
+    int const is_pin     = data_1 >= 0;
+    int const pin_button = fixed_total >> 32 & 0xf;
+    uint32_t pin_data    = 0;
+    char pin_str[8]      = "";
+    char data_str[9]     = "";
+    if (is_pin) {
+        pin_data        = (uint32_t)data_1 << 16 | data_2;
+        unsigned parity = pin_button;
+        for (int i = 0; i < 32; i += 4) {
+            parity ^= pin_data >> i & 0xf;
+        }
+        if (parity) {
+            return DECODE_FAIL_MIC;
+        }
+        snprintf(data_str, sizeof(data_str), "%08x", pin_data);
+        int const pin = (pin_data >> 16 & 0xff) << 8 | pin_data >> 24;
+        if (pin_button == 3) {
+            snprintf(pin_str, sizeof(pin_str), "enter");
+        }
+        else {
+            snprintf(pin_str, sizeof(pin_str), "%04d%s", pin, pin_button == 1 ? "*" : pin_button == 2 ? "#" : "");
+        }
+    }
+
     // int button    = fixed_total >> 32;
     // int remote_id = fixed_total & 0xffffffff;
     char fixed_str[16];
@@ -453,6 +506,8 @@ static int secplus_v2_callback(r_device *decoder, bitbuffer_t *bitbuffer)
             // "fixed",       "",    DATA_INT,    fixed_total,
             "fixed",       "Fixed_Code",    DATA_STRING,    fixed_str,
             "rolling",     "Rolling_Code",    DATA_STRING,    rolling_str,
+            "pin",         "PIN",    DATA_COND, is_pin, DATA_STRING, pin_str,
+            "data",        "Data",    DATA_COND, is_pin, DATA_STRING, data_str,
             NULL);
     /* clang-format on */
 
@@ -468,6 +523,8 @@ static char const *const output_fields[] = {
         "fixed",
         "button_id",
         "remote_id",
+        "pin",
+        "data",
         NULL,
 };
 
@@ -475,7 +532,7 @@ static char const *const output_fields[] = {
 //  -X "n=vI3,m=OOK_PCM,s=230,l=230,t=40,r=10000,g=7400,match={24}0xaaaa9560"
 
 r_device const secplus_v2 = {
-        .name        = "Security+ 2.0 (Keyfob)",
+        .name        = "Security+ 2.0 (Keyfob, PIN pad)",
         .modulation  = OOK_PULSE_PCM,
         .short_width = 250,
         .long_width  = 250,

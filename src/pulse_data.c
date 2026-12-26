@@ -15,6 +15,7 @@
 #include "r_util.h"
 #include "logger.h"
 #include "fatal.h"
+#include "c_util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,27 +42,22 @@ void pulse_data_print(pulse_data_t const *data)
     }
 }
 
-static void *bounded_memset(void *b, int c, int64_t size, int64_t offset, int64_t len)
+/// Set and clear bits for a range, only the part inside of the buffer is changed.
+static void bounded_change_bits(uint8_t *buf, uint8_t set, uint8_t clear, int64_t size, int64_t offset, int64_t len)
 {
-    if (offset < 0) {
-        len += offset; // reduce len by negative offset
-        offset = 0;
+    int64_t const end = MIN(offset + len, size);
+    for (int64_t i = MAX(offset, 0); i < end; ++i) {
+        buf[i] = (buf[i] & ~clear) | set;
     }
-    if (offset + len > size) {
-        len = size - offset; // clip excessive len
-    }
-    if (len > 0)
-        memset((char *)b + offset, c, (size_t)len);
-    return b;
 }
 
-void pulse_data_dump_raw(uint8_t *buf, unsigned len, uint64_t buf_offset, pulse_data_t const *data, uint8_t bits)
+void pulse_data_dump_raw(uint8_t *buf, unsigned len, uint64_t buf_offset, pulse_data_t const *data, uint8_t frame_bits, uint8_t bits)
 {
     int64_t pos = data->offset - buf_offset;
     for (unsigned n = 0; n < data->num_pulses; ++n) {
-        bounded_memset(buf, 0x01 | bits, len, pos, data->pulse[n]);
+        bounded_change_bits(buf, frame_bits | bits, 0, len, pos, data->pulse[n]);
         pos += data->pulse[n];
-        bounded_memset(buf, 0x01, len, pos, data->gap[n]);
+        bounded_change_bits(buf, frame_bits, bits, len, pos, data->gap[n]);
         pos += data->gap[n];
     }
 }
@@ -94,30 +90,56 @@ void pulse_data_print_vcd_header(FILE *file, uint32_t sample_rate)
     chk_ret(fprintf(file, "$var wire 1 / FRAME $end\n"));
     chk_ret(fprintf(file, "$var wire 1 ' AM $end\n"));
     chk_ret(fprintf(file, "$var wire 1 \" FM $end\n"));
+    chk_ret(fprintf(file, "$var wire 1 c FM_classic $end\n"));
+    chk_ret(fprintf(file, "$var wire 1 m FM_minmax $end\n"));
+    chk_ret(fprintf(file, "$var wire 1 h FM_hysteresis $end\n"));
+    chk_ret(fprintf(file, "$var wire 1 d FM_median $end\n"));
     chk_ret(fprintf(file, "$upscope $end\n"));
     chk_ret(fprintf(file, "$enddefinitions $end\n"));
-    chk_ret(fprintf(file, "#0 0/ 0' 0\"\n"));
+    chk_ret(fprintf(file, "#0 0/ 0' 0\" 0c 0m 0h 0d\n"));
 }
 
-void pulse_data_print_vcd(FILE *file, pulse_data_t const *data, int ch_id)
+void pulse_data_print_vcd(FILE *file, pulse_data_t const *const data[], char const ch_ids[], unsigned num)
 {
-    float scale;
-    if (data->sample_rate <= 500000)
-        scale = 1000000 / data->sample_rate; // unit: 1 us
-    else
-        scale = 10000000 / data->sample_rate; // unit: 100 ns
-    uint64_t pos = data->offset;
-    for (unsigned n = 0; n < data->num_pulses; ++n) {
-        if (n == 0)
-            chk_ret(fprintf(file, "#%.f 1/ 1%c\n", pos * scale, ch_id));
-        else
-            chk_ret(fprintf(file, "#%.f 1%c\n", pos * scale, ch_id));
-        pos += data->pulse[n];
-        chk_ret(fprintf(file, "#%.f 0%c\n", pos * scale, ch_id));
-        pos += data->gap[n];
+    unsigned edge[8] = {0}; // number of edges written for each channel
+    uint64_t pos[8]  = {0}; // position of the next edge for each channel
+    if (num > 8) {
+        num = 8;
     }
-    if (data->num_pulses > 0)
-        chk_ret(fprintf(file, "#%.f 0/\n", pos * scale));
+    for (unsigned i = 0; i < num; ++i) {
+        pos[i] = data[i]->offset;
+    }
+
+    int frame     = 0;
+    uint64_t last = 0;
+    float scale   = 0;
+    for (;;) {
+        // the times need to be in ascending order, find the channel with the next edge
+        unsigned next = num;
+        for (unsigned i = 0; i < num; ++i) {
+            if (edge[i] < data[i]->num_pulses * 2 && (next == num || pos[i] < pos[next])) {
+                next = i;
+            }
+        }
+        if (next == num) {
+            break;
+        }
+        pulse_data_t const *const d = data[next];
+        if (d->sample_rate <= 500000)
+            scale = 1000000 / d->sample_rate; // unit: 1 us
+        else
+            scale = 10000000 / d->sample_rate; // unit: 100 ns
+
+        unsigned const n = edge[next] / 2;
+        int const gap    = edge[next] % 2;
+        chk_ret(fprintf(file, "#%.f %s%d%c\n", pos[next] * scale, frame ? "" : "1/ ", !gap, ch_ids[next]));
+        pos[next] += gap ? d->gap[n] : d->pulse[n];
+        edge[next] += 1;
+        frame = 1;
+        last  = pos[next] > last ? pos[next] : last;
+    }
+    if (frame)
+        chk_ret(fprintf(file, "#%.f 0/\n", last * scale));
 }
 
 void pulse_data_load(FILE *file, struct timeval *now, pulse_data_t *data, uint32_t sample_rate)

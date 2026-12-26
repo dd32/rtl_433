@@ -59,13 +59,13 @@ void pulse_data_shift(pulse_data_t *data);
 void pulse_data_print(pulse_data_t const *data);
 
 /// Dump the content of a pulse_data_t structure as raw binary.
-void pulse_data_dump_raw(uint8_t *buf, unsigned len, uint64_t buf_offset, pulse_data_t const *data, uint8_t bits);
+void pulse_data_dump_raw(uint8_t *buf, unsigned len, uint64_t buf_offset, pulse_data_t const *data, uint8_t frame_bits, uint8_t bits);
 
 /// Print a header for the VCD format.
 void pulse_data_print_vcd_header(FILE *file, uint32_t sample_rate);
 
-/// Print the content of a pulse_data_t structure in VCD format.
-void pulse_data_print_vcd(FILE *file, pulse_data_t const *data, int ch_id);
+/// Print the content of up to 8 pulse_data_t structures of the same package in VCD format, one channel for each.
+void pulse_data_print_vcd(FILE *file, pulse_data_t const *const data[], char const ch_ids[], unsigned num);
 
 /// Read the next pulse_data_t structure from OOK text.
 void pulse_data_load(FILE *file, struct timeval *now, pulse_data_t *data, uint32_t sample_rate);

@@ -488,6 +488,8 @@ static void R_API_CALLCONV data_output_influx_free(data_output_t *output)
         influx->conn->flags |= MG_F_CLOSE_IMMEDIATELY;
     }
 
+    mbuf_free(&influx->databufs[0]);
+    mbuf_free(&influx->databufs[1]);
     free(influx);
 }
 
