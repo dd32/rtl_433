@@ -671,6 +671,8 @@
 {260}40000000000000000000000000fc780600000000383114fc0000007ffffffffff0
 # TFA WeatherHub / Mobile Alerts sensors (-f 868.25M)
 {461}68000000000000000000000000000000000000000000000000000000000001a572d23cda53398e1ee1b36aef1ec061c09dd0f73b4c3efffffff8
+# Security+ 2.0 PIN pad, from the encoder in https://github.com/argilo/secplus
+{172}aaaaaaaa5599996a5955a55aaa96595aa59a5a56996{172}aaaaaaaa55a9a9a65aaa99669a59666a65a99a696aa
 
 # Messages that caused errors before.
 # Acurite Atlas and Optimus with an invalid temperature
