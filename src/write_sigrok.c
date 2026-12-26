@@ -30,18 +30,19 @@ void write_sigrok(char const *filename, unsigned samplerate, unsigned probes, un
 {
     // e.g. uses channels
     // U8:LOGIC:logic-1-1
-    // F32:I:analog-1-4-1
-    // F32:Q:analog-1-5-1
-    // F32:AM:analog-1-6-1
-    // F32:FM:analog-1-7-1
+    // F32:I:analog-1-8-1
+    // F32:Q:analog-1-9-1
+    // F32:AM:analog-1-10-1
+    // F32:FM:analog-1-11-1
 
     // probe1=FRAME
     // probe2=ASK
     // probe3=FSK
-    // analog4=I
-    // analog5=Q
-    // analog6=AM
-    // analog7=FM
+    // probe4..7=FSK pulse detectors
+    // analog8=I
+    // analog9=Q
+    // analog10=AM
+    // analog11=FM
 
     // create version tag
     FILE *fp = fopen("version", "w");

@@ -146,6 +146,33 @@ static char const *fsk_detector_name(unsigned detector)
     return detector < FSK_PULSE_DETECTOR_COUNT ? names[detector] : "unknown";
 }
 
+/// Dump the used FSK package and the packages of all FSK detectors to VCD.
+static void dump_fsk_vcd(struct dm_state const *demod, FILE *file)
+{
+    static char const ids[FSK_PULSE_DETECTOR_COUNT] = {'c', 'm', 'h', 'd'};
+
+    pulse_data_t const *data[1 + FSK_PULSE_DETECTOR_COUNT] = {&demod->fsk_pulse_data};
+    char ch_ids[1 + FSK_PULSE_DETECTOR_COUNT]              = {'"'};
+    unsigned num = 1;
+    for (unsigned d = 0; d < FSK_PULSE_DETECTOR_COUNT; ++d) {
+        if (demod->fsk_ready & (1u << d)) {
+            data[num]     = &demod->fsk_pulse_data_all[d];
+            ch_ids[num++] = ids[d];
+        }
+    }
+    pulse_data_print_vcd(file, data, ch_ids, num);
+}
+
+/// Dump the pulses of each FSK detector in the mask to an own logic channel.
+static void dump_fsk_logic(struct dm_state *demod, unsigned n_samples, unsigned mask)
+{
+    for (unsigned d = 0; d < FSK_PULSE_DETECTOR_COUNT; ++d) {
+        if (mask & (1u << d)) {
+            pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->fsk_pulse_data_all[d], 0, 0x08 << d);
+        }
+    }
+}
+
 static int dispatch_lora_packets(struct dm_state *demod,
         lora_packet_t const *packets, int packet_count, unsigned long n_samples)
 {
@@ -385,10 +412,11 @@ static int process_ook_package(r_cfg_t *cfg, unsigned n_samples)
     for (void **iter = demod->dumper.elems; iter && *iter; ++iter) {
         file_info_t const *dumper = *iter;
         if (dumper->format == VCD_LOGIC) {
-            pulse_data_print_vcd(dumper->file, &demod->pulse_data, '\'');
+            pulse_data_t const *data = &demod->pulse_data;
+            pulse_data_print_vcd(dumper->file, &data, "'", 1);
         }
         if (dumper->format == U8_LOGIC) {
-            pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->pulse_data, 0x02);
+            pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->pulse_data, 0x01, 0x02);
         }
         if (dumper->format == PULSE_OOK) {
             pulse_data_dump(dumper->file, &demod->pulse_data);
@@ -745,10 +773,11 @@ int push_sdr_flow(r_cfg_t *cfg, unsigned char *iq_buf, uint32_t len)
                 for (void **iter = demod->dumper.elems; iter && *iter; ++iter) {
                     file_info_t const *dumper = *iter;
                     if (dumper->format == VCD_LOGIC) {
-                        pulse_data_print_vcd(dumper->file, &demod->fsk_pulse_data, '"');
+                        dump_fsk_vcd(demod, dumper->file);
                     }
                     if (dumper->format == U8_LOGIC) {
-                        pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->fsk_pulse_data, 0x04);
+                        pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->fsk_pulse_data, 0x01, 0x04);
+                        dump_fsk_logic(demod, n_samples, demod->fsk_ready);
                     }
                     if (dumper->format == PULSE_OOK) {
                         pulse_data_dump(dumper->file, &demod->fsk_pulse_data);
@@ -810,9 +839,14 @@ int push_sdr_flow(r_cfg_t *cfg, unsigned char *iq_buf, uint32_t len)
             if (dumper->format == U8_LOGIC) {
                 // The package in progress is the one of the primary detector.
                 unsigned order[FSK_PULSE_DETECTOR_COUNT];
-                fsk_detector_order(demod, order);
-                pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->pulse_data, 0x02);
-                pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->fsk_pulse_data_all[order[0]], 0x04);
+                unsigned const order_len = fsk_detector_order(demod, order);
+                unsigned mask = 0;
+                for (unsigned i = 0; i < order_len; ++i) {
+                    mask |= 1u << order[i];
+                }
+                dump_fsk_logic(demod, n_samples, mask);
+                pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->pulse_data, 0x01, 0x02);
+                pulse_data_dump_raw(demod->u8_buf, n_samples, demod->input_pos, &demod->fsk_pulse_data_all[order[0]], 0x01, 0x04);
                 break;
             }
         }

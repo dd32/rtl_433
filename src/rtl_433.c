@@ -1859,7 +1859,8 @@ int main(int argc, char **argv) {
                     for (void **iter2 = demod->dumper.elems; iter2 && *iter2; ++iter2) {
                         file_info_t const *dumper = *iter2;
                         if (dumper->format == VCD_LOGIC) {
-                            pulse_data_print_vcd(dumper->file, &demod->pulse_data, '\'');
+                            pulse_data_t const *data = &demod->pulse_data;
+                            pulse_data_print_vcd(dumper->file, &data, "'", 1);
                         } else if (dumper->format == PULSE_OOK) {
                             pulse_data_dump(dumper->file, &demod->pulse_data);
                         } else {
