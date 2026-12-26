@@ -669,6 +669,8 @@
 {16}ffff{69}16926a57e800631240
 # LaCrosse TX63U-IT wind sensor (-f 924M)
 {260}40000000000000000000000000fc780600000000383114fc0000007ffffffffff0
+# TFA WeatherHub / Mobile Alerts sensors (-f 868.25M)
+{461}68000000000000000000000000000000000000000000000000000000000001a572d23cda53398e1ee1b36aef1ec061c09dd0f73b4c3efffffff8
 
 # Messages that caused errors before.
 # Acurite Atlas and Optimus with an invalid temperature

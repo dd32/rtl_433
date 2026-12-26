@@ -522,6 +522,7 @@ See [CONTRIBUTING.md](./docs/CONTRIBUTING.md).
     [425]  Telco TELEVR-LIGHTGS awning remote
     [426]  Microchip HCS362 KeeLoq PWM, 400 us (Airkey AK3TX4)
     [427]  LaCrosse TX63U-IT wind sensor (-f 924M)
+    [428]  TFA WeatherHub / Mobile Alerts sensors (-f 868.25M)
 
 * Disabled by default, use -R n or a conf file to enable
 

@@ -430,6 +430,7 @@ add_library(r_433 STATIC
     devices/tfa_marbella.c
     devices/tfa_pool_thermometer.c
     devices/tfa_twin_plus_30.3049.c
+    devices/tfa_weatherhub.c
     devices/thermopro_tp11.c
     devices/thermopro_tp12.c
     devices/thermopro_tp211b.c
