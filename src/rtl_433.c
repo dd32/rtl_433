@@ -1217,6 +1217,9 @@ static void process_sdr_frame(r_cfg_t *cfg, unsigned char *iq_buf, uint32_t len)
         flush_report_data(cfg);
         if (rawtime >= cfg->stats_time) {
             cfg->stats_time += cfg->stats_interval;
+            if (rawtime >= cfg->stats_time) {
+                cfg->stats_time = rawtime + cfg->stats_interval; // the clock was changed
+            }
         }
         if (cfg->stats_now) {
             cfg->stats_now--;
