@@ -318,6 +318,7 @@ add_library(r_433 STATIC
     devices/kerui.c
     devices/kidde_smoke.c
     devices/kinggates.c
+    devices/kingheight_5107.c
     devices/klimalogg.c
     devices/lacrosse.c
     devices/lacrosse_breezepro.c
@@ -496,6 +497,7 @@ add_library(r_433 STATIC
     devices/watts_thermostat.c
     devices/watts_vision.c
     devices/watts_wfht_rf.c
+    devices/wattsclever.c
     devices/waveman.c
     devices/wec2103.c
     devices/wg_pb12v1.c
