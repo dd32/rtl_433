@@ -521,6 +521,7 @@ See [CONTRIBUTING.md](./docs/CONTRIBUTING.md).
     [424]  Zeepin C240 TPMS
     [425]  Telco TELEVR-LIGHTGS awning remote
     [426]  Microchip HCS362 KeeLoq PWM, 400 us (Airkey AK3TX4)
+    [427]  LaCrosse TX63U-IT wind sensor (-f 924M)
 
 * Disabled by default, use -R n or a conf file to enable
 
@@ -574,10 +575,12 @@ where:
 	FSK_PCM :         FSK Pulse Code Modulation
 	FSK_PWM :         FSK Pulse Width Modulation
 	FSK_MC_ZEROBIT :  Manchester Code with fixed leading zero bit
+	PSK_DBPSK :       Differential Binary Phase Shift Keying, same phase = 1
 <short>, <long>, <sync> are nominal modulation timings in us,
 <reset>, <gap>, <tolerance> are maximum modulation timings in us:
 PCM/RZ  short: Nominal width of pulse [us]
          long: Nominal width of bit period [us]
+DBPSK   short, long: Nominal width of bit period [us]
 PPM     short: Nominal width of '0' gap [us]
          long: Nominal width of '1' gap [us]
 PWM     short: Nominal width of '1' pulse [us]
