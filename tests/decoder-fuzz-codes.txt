@@ -565,6 +565,10 @@
 {24}ffffff{41}7f1923f43180
 # Elero bidirectional blinds/awning remote (Silent Gliss and others)
 {351}a723a723b5ccb115d108446dbc59801a4d0ac6b8bed87f96f2315930fe81bb737e6f943060a727bf25d88620
+# Elero addressed command, from rtl_433_tests elero/04
+{288}d391d391e272779ae784358f279579f49f3c9ae5556f198e6d094029a2031d07c995cb0e
+# Elero Silent Gliss Control N, encrypted payload, from issue 3684
+{319}55555555a723a723c55aef65db08647793659a357110e984aa024cc69a1a45c54f51019f27b8f998
 # Elster/Honeywell R2S/REXU power meter, type-2 frames
 {384}f0f00ff00f0f0ff0aa8cabaa5e7c252f6fd4db2482aaaaaafdaaaaaaeaaaadaaa7a28daaabaaaaaaaaaaaaaaabb9b1ff
 # LaCrosse WS6868 TX232TH-LCD temperature/humidity sensor
