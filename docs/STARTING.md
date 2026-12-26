@@ -39,6 +39,10 @@ By default a configuration file will be searched for and loaded from
 - `/usr/local/etc/rtl_433/rtl_433.conf`
 - `/etc/rtl_433/rtl_433.conf`
 
+Each line of a configuration file is a keyword followed by an argument, lines starting with `#` are comments.
+Options are applied in the order given, options on the command line are applied after the configuration file.
+Give `-c 0` to not load a default configuration file.
+
 An example configuration file with information on all possible options is provided at [rtl_433.example.conf](https://github.com/merbanan/rtl_433/blob/master/conf/rtl_433.example.conf).
 
 :::tip
